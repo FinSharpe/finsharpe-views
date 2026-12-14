@@ -20,6 +20,9 @@ testing = [
 ]
 dev = [
     "finsharpe-views[testing]",
+    # exact for development and CI only: the intl stamp tests pin zone names
+    # from the bundled Chromium's ICU, so an upstream release must not move them
+    "playwright==1.66.0",
     "mypy>=1.11",
     "ruff>=0.6",
 ]

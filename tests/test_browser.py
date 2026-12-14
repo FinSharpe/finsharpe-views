@@ -169,6 +169,10 @@ CASES = [
     ("FS.money(1234.5, 'XYZ')", "1,234.50 XYZ"),
     ("FS.money(1234.5)", "1,234.50"),
     ("FS.money(undefined, 'USD')", NA),
+    # a currency that is not a code is never echoed (it may come from a payload)
+    ("FS.money(1, '<b>x</b>')", "1.00"),
+    ("FS.cmoney(1234, '<img src=x>')", "1.2K"),
+    ("FS.ccy('<b>')", ""),
     # compact
     ("FS.compact(950)", "950"),
     ("FS.compact(999.96)", "1K"),
@@ -203,6 +207,7 @@ CASES = [
     ("FS.zstamp('not a time', 'ET')", "not a time"),
     ("FS.zstamp(null, 'ET')", ""),
     ("FS.zstamp('2026-07-15T08:00:00Z', 'Not/AZone')", "2026-07-15T08:00:00Z"),
+    ("FS.zstamp('2026-07-15T08:00:00Z', 'constructor')", "2026-07-15T08:00:00Z"),
 ]
 
 

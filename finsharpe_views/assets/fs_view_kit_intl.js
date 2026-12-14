@@ -17,7 +17,8 @@
  *                           defaults to the currency's own minor unit).
  *                           GBX / GBp is a price in pence: "1,234.5p"
  *                           (dp default 1, trailing zero kept: "45.0p").
- *                           An unknown code: "1,234.56 XYZ"; none: the number.
+ *                           An unknown code: "1,234.56 XYZ"; none, or
+ *                           anything but three letters: the number alone.
  *   FS.compact(n, dp=1)     "950", "1.2K", "3.4M", "1.2B", "5T"; a trailing
  *                           ".0" is dropped, and 999,950 is "1M", not "1000K"
  *   FS.cmoney(n, ccy, dp=1) compact money: "$1.2B", "−€3.4M",
@@ -58,7 +59,11 @@
     return signed(n, s, s.replace(/,/g, ""));
   }
 
-  function code(ccy) { return ccy === undefined || ccy === null ? "" : String(ccy).trim(); }
+  // a currency code is three letters; anything else is ignored, never echoed into the output
+  function code(ccy) {
+    var c = ccy === undefined || ccy === null ? "" : String(ccy).trim();
+    return /^[A-Za-z]{3}$/.test(c) ? c : "";
+  }
   function isPence(c) { return PENCE[c] === 1 || c.toUpperCase() === "GBX"; }
   // the currency's symbol and minor unit from the en-US locale, or null for a code it rejects
   function currencyInfo(c) {
@@ -137,7 +142,8 @@
     if (zone === undefined || zone === null || zone === "local") {
       return [Intl.DateTimeFormat().resolvedOptions().timeZone, null];
     }
-    var z = ZONES[zone] || ZONES[String(zone).toUpperCase()];
+    var k = String(zone), own = Object.prototype.hasOwnProperty;
+    var z = own.call(ZONES, k) ? ZONES[k] : own.call(ZONES, k.toUpperCase()) ? ZONES[k.toUpperCase()] : null;
     return z ? [z[0], z[1]] : [String(zone), null];
   }
   function wall(d, tz) {
