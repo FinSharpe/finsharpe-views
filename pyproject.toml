@@ -1,0 +1,50 @@
+[project]
+name = "finsharpe-views"
+version = "0.1.0"
+description = "The MCP Apps view kit shared by FinSharpe MCP servers: design tokens, kit stylesheet and script, the placeholder loader, and a browser test harness"
+readme = "README.md"
+# The lowest floor any consumer declares (tradekit-mcp is >=3.10), as in
+# finsharpe-call-records: a higher floor makes the dependency unresolvable for
+# that consumer rather than merely inconvenient. Development and CI run 3.12.
+requires-python = ">=3.10"
+# No runtime dependencies, and deliberately no fastmcp: consumers pin different
+# FastMCP versions and build their own AppConfig / ResourceCSP from the plain
+# data this package exports.
+dependencies = []
+
+[project.optional-dependencies]
+# finsharpe_views.testing: the fake MCP Apps host and the view contract checks.
+testing = [
+    "playwright>=1.40",
+    "pytest>=8.0",
+]
+dev = [
+    "finsharpe-views[testing]",
+    "mypy>=1.11",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["finsharpe_views"]
+
+[tool.hatch.build.targets.sdist]
+include = ["finsharpe_views", "tests", "README.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "RUF"]
+
+[tool.mypy]
+strict = true
+python_version = "3.10"
+files = ["finsharpe_views", "tests"]
