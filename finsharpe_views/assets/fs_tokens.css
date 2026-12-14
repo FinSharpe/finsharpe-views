@@ -1,0 +1,184 @@
+/* FinSharpe design tokens for MCP-Apps views (v2 "FinSharpeGPT").
+ * Source of truth: finsharpe-mobile lib/theme/fs_colors.dart, fs_tokens.dart,
+ * fs_typography.dart, fs_dimens.dart and docs/02-design-system.md.
+ * This file is copied verbatim into finsharpe-quant and tradekit-mcp; keep the
+ * copies byte-identical (a test in each repo pins that it is inlined whole).
+ *
+ * Theme: the host sends hostContext.theme ("light" | "dark"); the view sets
+ * <html data-theme="...">. Before (or without) that, the OS setting applies.
+ * Fonts: "Inter" reaches the view one of two ways, and the stack below falls
+ * back to the system face if neither does. (1) The view links Google Fonts
+ * Inter 400/500/600 and declares fonts.googleapis.com / fonts.gstatic.com in
+ * its resource's _meta.ui.csp.resourceDomains, which is what Claude Desktop
+ * and the web chat load. (2) The finsharpe-mobile WebView blocks the network,
+ * so it injects @font-face "Inter" from the app's bundled TTFs instead.
+ */
+:root {
+  color-scheme: light;
+  /* surfaces */
+  --fs-canvas: #FFFFFF;
+  --fs-card: #FFFFFF;
+  --fs-subtle: #F5F6F8;          /* slate-50: table header band, tiles */
+  --fs-fill: #EBEDF1;            /* slate-100: bar tracks, pressed */
+  --fs-tile: #EEFDF8;            /* mintSoft glass tile */
+  --fs-hairline: #E2E8F0;
+  --fs-faint-line: #F5F6F8;      /* dividers */
+  /* text */
+  --fs-ink: #0A1F4D;             /* navy, primary text */
+  --fs-ink-2: #3B4C71;           /* slate-700 */
+  --fs-muted: #677491;           /* slate-500 */
+  --fs-faint: #858FA6;           /* slate-400 */
+  /* brand */
+  --fs-primary: #063BAA;
+  --fs-primary-deep: #053394;
+  --fs-mint: #97EDCC;
+  --fs-tone-blue-weak: rgba(6, 59, 170, 0.06);
+  --fs-tone-blue: rgba(6, 59, 170, 0.08);
+  --fs-tone-blue-strong: rgba(6, 59, 170, 0.14);
+  --fs-tone-blue-fg: #063BAA;
+  --fs-tone-mint: rgba(151, 237, 204, 0.28);
+  --fs-tone-navy: rgba(10, 31, 77, 0.08);
+  --fs-tone-navy-fg: #0A1F4D;
+  --fs-hover: rgba(6, 59, 170, 0.05);
+  /* semantic */
+  --fs-positive: #0A9E6E;
+  --fs-positive-container: rgba(151, 237, 204, 0.25);
+  --fs-negative: #E11D48;
+  --fs-negative-container: #FFF1F2;
+  --fs-negative-border: #FFE4E6;
+  --fs-warning: #D97706;
+  --fs-warning-text: #B45309;
+  --fs-warning-container: #FFFBEB;
+  /* charts */
+  --fs-chart-primary: #063BAA;
+  --fs-chart-benchmark: #94A3B8;
+  --fs-chart-highlight: #97EDCC;
+  --fs-chart-grid: #EBEDF1;
+  --fs-chart-area: rgba(6, 59, 170, 0.08);
+  --fs-chart-4: #D97706;         /* warning */
+  --fs-chart-5: #A855F7;         /* purple */
+  --fs-chart-6: #0EA5E9;         /* sky */
+  /* gradients */
+  --fs-brand-gradient: linear-gradient(330deg, #0A1F4D 0%, #063BAA 100%);
+  --fs-on-brand: #FFFFFF;
+  --fs-on-brand-positive: #97EDCC;
+  --fs-on-brand-negative: #FDA4AF;
+  /* elevation */
+  --fs-card-shadow: 0 1px 2px rgba(10, 31, 77, 0.02), 0 8px 24px -12px rgba(10, 31, 77, 0.08);
+  --fs-tooltip-shadow: 0 8px 24px -8px rgba(10, 31, 77, 0.12), 0 2px 6px -2px rgba(10, 31, 77, 0.06);
+  /* shape */
+  --fs-r-card: 20px;
+  --fs-r-nested: 14px;           /* rows, tables, chart frames, nested cards */
+  --fs-r-tile: 10px;
+  --fs-r-control: 8px;           /* chart tooltips */
+  --fs-r-control-sm: 6px;
+  --fs-r-pill: 999px;
+  /* space (4-pt grid) */
+  --fs-s1: 4px; --fs-s2: 8px; --fs-s3: 12px; --fs-s4: 16px;
+  --fs-s5: 20px; --fs-s6: 24px; --fs-s7: 28px; --fs-s8: 32px;
+  /* type */
+  --fs-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fs-canvas: #050B14;
+  --fs-card: #0C1524;
+  --fs-subtle: rgba(255, 255, 255, 0.04);
+  --fs-fill: rgba(255, 255, 255, 0.07);
+  --fs-tile: rgba(6, 59, 170, 0.12);
+  --fs-hairline: rgba(6, 59, 170, 0.25);
+  --fs-faint-line: rgba(255, 255, 255, 0.04);
+  --fs-ink: #F8FAFC;
+  --fs-ink-2: #C7D2E8;
+  --fs-muted: #94A3B8;
+  --fs-faint: #94A3B8;
+  --fs-primary: #8FB4FF;
+  --fs-primary-deep: #8FB4FF;
+  --fs-mint: #6EE7B7;
+  --fs-tone-blue-weak: #1B2745;
+  --fs-tone-blue: #22335C;
+  --fs-tone-blue-strong: #2C4074;
+  --fs-tone-blue-fg: #8FB4FF;
+  --fs-tone-mint: #1B3A2E;
+  --fs-tone-navy: #223049;
+  --fs-tone-navy-fg: #C7D2E8;
+  --fs-hover: rgba(255, 255, 255, 0.04);
+  --fs-positive: #6EE7B7;
+  --fs-positive-container: #1B3A2E;
+  --fs-negative: #FB7185;
+  --fs-negative-container: #3A1B27;
+  --fs-negative-border: #3A1B27;
+  --fs-warning: #FBBF24;
+  --fs-warning-text: #FBBF24;
+  --fs-warning-container: #3A2E17;
+  --fs-chart-primary: #8FB4FF;
+  --fs-chart-benchmark: #94A3B8;
+  --fs-chart-highlight: #6EE7B7;
+  --fs-chart-grid: rgba(6, 59, 170, 0.25);
+  --fs-chart-area: rgba(143, 180, 255, 0.08);
+  --fs-chart-4: #FBBF24;
+  --fs-chart-5: #C084FC;
+  --fs-chart-6: #38BDF8;
+  --fs-card-shadow: none;
+  --fs-tooltip-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --fs-canvas: #050B14;
+    --fs-card: #0C1524;
+    --fs-subtle: rgba(255, 255, 255, 0.04);
+    --fs-fill: rgba(255, 255, 255, 0.07);
+    --fs-tile: rgba(6, 59, 170, 0.12);
+    --fs-hairline: rgba(6, 59, 170, 0.25);
+    --fs-faint-line: rgba(255, 255, 255, 0.04);
+    --fs-ink: #F8FAFC;
+    --fs-ink-2: #C7D2E8;
+    --fs-muted: #94A3B8;
+    --fs-faint: #94A3B8;
+    --fs-primary: #8FB4FF;
+    --fs-primary-deep: #8FB4FF;
+    --fs-mint: #6EE7B7;
+    --fs-tone-blue-weak: #1B2745;
+    --fs-tone-blue: #22335C;
+    --fs-tone-blue-strong: #2C4074;
+    --fs-tone-blue-fg: #8FB4FF;
+    --fs-tone-mint: #1B3A2E;
+    --fs-tone-navy: #223049;
+    --fs-tone-navy-fg: #C7D2E8;
+    --fs-hover: rgba(255, 255, 255, 0.04);
+    --fs-positive: #6EE7B7;
+    --fs-positive-container: #1B3A2E;
+    --fs-negative: #FB7185;
+    --fs-negative-container: #3A1B27;
+    --fs-negative-border: #3A1B27;
+    --fs-warning: #FBBF24;
+    --fs-warning-text: #FBBF24;
+    --fs-warning-container: #3A2E17;
+    --fs-chart-primary: #8FB4FF;
+    --fs-chart-benchmark: #94A3B8;
+    --fs-chart-highlight: #6EE7B7;
+    --fs-chart-grid: rgba(6, 59, 170, 0.25);
+    --fs-chart-area: rgba(143, 180, 255, 0.08);
+    --fs-chart-4: #FBBF24;
+    --fs-chart-5: #C084FC;
+    --fs-chart-6: #38BDF8;
+    --fs-card-shadow: none;
+    --fs-tooltip-shadow: none;
+  }
+}
+
+/* base */
+html, body { margin: 0; padding: 0; background: var(--fs-canvas); }
+body {
+  font-family: var(--fs-font);
+  font-size: 13px; line-height: 1.5; font-weight: 400;
+  color: var(--fs-ink);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+.fs-num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+.fs-pos { color: var(--fs-positive); }
+.fs-neg { color: var(--fs-negative); }

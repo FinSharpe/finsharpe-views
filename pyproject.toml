@@ -20,6 +20,9 @@ testing = [
 ]
 dev = [
     "finsharpe-views[testing]",
+    # exact for development and CI only: the intl stamp tests pin zone names
+    # from the bundled Chromium's ICU, so an upstream release must not move them
+    "playwright==1.66.0",
     "mypy>=1.11",
     "ruff>=0.6",
 ]
@@ -38,11 +41,15 @@ include = ["finsharpe_views", "tests", "README.md"]
 testpaths = ["tests"]
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# the fake hosts are one-line-per-handler HTML strings, kept as tradekit wrote them
+"finsharpe_views/testing.py" = ["E501"]
 
 [tool.mypy]
 strict = true

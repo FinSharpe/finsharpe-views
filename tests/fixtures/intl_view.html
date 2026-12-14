@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Quote</title>
+<style>
+/*__FS_TOKENS__*/
+/*__FS_KIT_CSS__*/
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero"></header>
+  <nav class="tabs" id="tabs"></nav>
+  <section class="panel" id="p-ov"><div class="card"><div class="kpis" id="kpis"></div></div></section>
+</div>
+<script>
+/*__FS_KIT_JS__*/
+/*__FS_KIT_INTL_JS__*/
+(function () {
+  var tabs = FS.tabs("tabs", [["ov", "Overview"]], function () {});
+  FS.bridge({name: "intl-sample", version: "1.0.0",
+    render: function (p) {
+      if (!p || p.kind === "error") { FS.overlay("Cannot render", p && p.error); return; }
+      FS.overlay(false);
+      FS.masthead({title: p.name, subtitle: [p.symbol, p.exchange],
+                   figure: FS.money(p.price, p.currency), delta: p.change_pct,
+                   stamp: "As of " + FS.zstamp(p.as_of, p.zone)});
+      FS.kpis("kpis", [["Market cap", FS.cmoney(p.market_cap, p.currency), "", ""],
+                       ["Volume", FS.compact(p.volume), "", ""]]);
+      tabs.select("ov");
+    }});
+})();
+</script>
+</body>
+</html>
