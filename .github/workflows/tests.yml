@@ -1,0 +1,83 @@
+# Lint, types, the whole suite and the built wheel, on every pull request and
+# every push to main.
+#
+# Load-bearing:
+#   * FINSHARPE_VIEWS_REQUIRE_BROWSER_TESTS=1 turns a browser test's skip into
+#     a failure (finsharpe_views.testing). Without it a broken Playwright or
+#     Chromium install skips every browser test and the run is still green.
+#   * fonts-inter: the harness strips the views' Google Fonts link (no
+#     network), so "Inter" must resolve locally for the masthead layout checks
+#     to measure the font the views ship with.
+#   * The package is installed from its built wheel, not editable, so the
+#     tests read the assets the way a consumer gets them (package data via
+#     importlib.resources).
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: tests-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FINSHARPE_VIEWS_REQUIRE_BROWSER_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.8.17"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build the wheel and check what it ships
+        run: |
+          uv build --wheel --out-dir dist
+          python - <<'PY'
+          import glob, zipfile
+          names = set(zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist())
+          need = {f"finsharpe_views/assets/{a}" for a in
+                  ("fs_tokens.css", "fs_view_kit.css", "fs_view_kit.js", "fs_view_kit_intl.js")}
+          need |= {"finsharpe_views/py.typed", "finsharpe_views/__init__.py", "finsharpe_views/testing.py"}
+          missing = need - names
+          assert not missing, missing
+          print("wheel ships", sorted(need))
+          PY
+
+      - name: Install the wheel with its extras
+        run: |
+          uv venv .venv --python 3.12
+          uv pip install --python .venv "$(ls dist/*.whl)[dev]"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: ruff
+        run: ruff check .
+
+      - name: mypy
+        run: mypy
+
+      - name: Install Chromium for the browser tests
+        run: python -m playwright install --with-deps chromium
+
+      - name: Install Inter, the views' first-choice font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-inter
+          fc-match Inter
+
+      # The pytest script with importlib mode puts neither the checkout nor the
+      # rootdir on sys.path, so "import finsharpe_views" is the installed
+      # wheel; FINSHARPE_VIEWS_EXPECT_WHEEL makes a test fail if it is not.
+      - name: pytest
+        env:
+          FINSHARPE_VIEWS_EXPECT_WHEEL: "1"
+        run: pytest --import-mode=importlib -q -rs

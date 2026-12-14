@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Report View Template (MCP App)</title>
+<!--
+  TEMPLATE for a new report view. It is not served: nothing registers it as a
+  resource or a tool. Copy it to tradekit/tools/<kind>_report.html, load it with
+  _fs_view.load_view at import (the three placeholders below are filled with the
+  design tokens, the kit stylesheet and the kit script), register it with
+  view_resource_app() under a versioned ui://tradekit/<kind>-v1.html URI, and
+  replace the sample panels with the view's own.
+
+  The kit's API is documented at the top of fs_view_kit.js and its class
+  vocabulary at the top of fs_view_kit.css. Keep to the masthead rule: title,
+  ONE subtitle line of identity (at most three items), ONE headline figure with
+  at most ONE delta chip, and the stamp. Comparisons, KPIs and warnings belong
+  in the Overview panel. Every payload string written into innerHTML goes
+  through FS.esc; prefer textContent and the kit builders, which escape.
+
+  Sample payload this template renders (structuredContent):
+    {kind: "example", name, code, category, price, change_pct, as_of: "2026-10-09",
+     series: {dates: ["2021-10-11", ...], value: [...], index: [...]},
+     rows: [{label, weight_pct, return_pct}, ...]}
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+/*__FS_TOKENS__*/
+/*__FS_KIT_CSS__*/
+
+  /* this view's own rules go here; the kit's come first and these win */
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero"><h1 class="hero-title">Report</h1></header>
+
+  <nav class="tabs" id="tabs"></nav>
+
+  <!-- OVERVIEW -->
+  <section class="panel" id="p-ov">
+    <div class="card">
+      <p class="cap">Growth of ₹100 <span class="sub" id="ovSub"></span></p>
+      <div id="period"></div>
+      <div class="legend"><span><span class="ln" style="border-color:var(--fs-chart-primary)"></span>This holding</span><span><span class="ln dash" style="border-color:var(--fs-chart-benchmark)"></span>Index</span></div>
+      <div class="chart"><canvas id="cGrowth"></canvas><div class="tip" id="tipGrowth"></div></div>
+    </div>
+    <div class="card">
+      <p class="cap">Key figures</p>
+      <div class="kpis" id="kpis"></div>
+    </div>
+  </section>
+
+  <!-- DETAILS -->
+  <section class="panel" id="p-dt">
+    <div class="card">
+      <p class="cap">Weights</p>
+      <div id="bars"></div>
+    </div>
+    <div class="card">
+      <p class="cap">Returns <span class="sub">over the full history</span></p>
+      <div class="tbl"><table id="tbl"></table></div>
+    </div>
+  </section>
+</div>
+
+<script>
+/*__FS_KIT_JS__*/
+(function(){
+  "use strict";
+  var esc=FS.esc,model=null,period="1Y";
+  // [value, label, months back from the last point (0 = all)]
+  var PERIODS=[["1M","1M",1],["6M","6M",6],["1Y","1Y",12],["3Y","3Y",36],["Max","Max",0]];
+
+  // index of the first point inside the period that ends at the last date
+  function since(dates,months){
+    if(!months)return 0;
+    var d=new Date(dates[dates.length-1]+"T00:00:00Z");d.setUTCMonth(d.getUTCMonth()-months);
+    var cut=d.toISOString().slice(0,10);
+    for(var i=0;i<dates.length;i++)if(dates[i]>=cut)return i;
+    return dates.length-1;
+  }
+  // a series rebased to 100 at its first point (null stays null)
+  function rebase(arr){var b=null;return arr.map(function(v){if(v===null||v===undefined)return null;if(b===null)b=v;return v/b*100;});}
+
+  function draw(t){
+    if(!model)return;
+    FS.palette();
+    if(t==="ov"){
+      var s=model.series||{},months=PERIODS.filter(function(p){return p[0]===period;})[0][2],i0=since(s.dates||[],months);
+      var dates=(s.dates||[]).slice(i0);
+      FS.lineChart("cGrowth",{height:220,dates:dates,baseline:100,tip:"tipGrowth",
+        series:[{name:"This",values:rebase((s.value||[]).slice(i0)),color:"primary",area:true},
+                {name:"Index",values:rebase((s.index||[]).slice(i0)),color:"bench",dash:true}],
+        fmt:function(v){return "₹"+FS.num(v,1);},axisFmt:function(v){return "₹"+FS.num(v,0);}});
+      FS.el("ovSub").textContent=dates.length?FS.fdate(dates[0])+" → "+FS.fdate(dates[dates.length-1]):"";
+    }
+  }
+  var tabs=FS.tabs("tabs",[["ov","Overview"],["dt","Details"]],draw);
+  FS.seg("period",PERIODS.map(function(p){return [p[0],p[1]];}),period,function(v){period=v;draw("ov");});
+
+  function render(p){
+    if(!p||p.kind==="error"){FS.overlay("Cannot render report",(p&&p.error)||"no data received");return;}
+    FS.overlay(false);model=p;
+    FS.masthead({
+      title:p.name,
+      subtitle:[p.code,p.category],
+      figure:FS.inr(p.price),
+      delta:p.change_pct,deltaTitle:"Change on the day",
+      stamp:p.as_of?"As of "+FS.fdate(p.as_of):""
+    });
+    var rows=p.rows||[];
+    FS.kpis("kpis",rows.slice(0,4).map(function(r){return [r.label,FS.signpct(r.return_pct,1),"return",FS.cls(r.return_pct)];}));
+    FS.hbars("bars",rows.map(function(r){return {label:r.label,value:r.weight_pct,text:FS.pct(r.weight_pct)};}));
+    FS.el("tbl").innerHTML="<thead><tr><th>Name</th><th>Weight</th><th>Return</th></tr></thead><tbody>"
+      +rows.map(function(r){return "<tr><td>"+esc(r.label)+"</td><td>"+esc(FS.pct(r.weight_pct))+'</td><td class="'+FS.cls(r.return_pct)+'">'+esc(FS.signpct(r.return_pct,1))+"</td></tr>";}).join("")
+      +"</tbody>";
+    tabs.select("ov");
+  }
+
+  FS.bridge({name:"report-view-template",version:"1.0.0",render:render,redraw:function(){draw(tabs.active());}});
+})();
+</script>
+</body>
+</html>

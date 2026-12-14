@@ -38,11 +38,15 @@ include = ["finsharpe_views", "tests", "README.md"]
 testpaths = ["tests"]
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# the fake hosts are one-line-per-handler HTML strings, kept as tradekit wrote them
+"finsharpe_views/testing.py" = ["E501"]
 
 [tool.mypy]
 strict = true
