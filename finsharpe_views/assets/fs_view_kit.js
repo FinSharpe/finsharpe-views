@@ -90,11 +90,16 @@
  *                          ui/open-link, since a sandboxed frame without
  *                          allow-popups cannot open a window itself.
  *   FS.openLink(url)       ask the host to open an http(s) address
- *   FS.reportSize()        post ui/notifications/size-changed with the body
- *                          height. Nothing is posted while the view has no
- *                          usable width (a WebView not yet laid out, a hidden
- *                          frame): that height is measured at a bogus width.
- *                          The resize that brings the width posts it.
+ *   FS.reportSize()        post ui/notifications/size-changed with the height
+ *                          the view needs: the body's, or while the error
+ *                          overlay shows, its text and padding. Posted when it
+ *                          changed, and exactly once after every tool result
+ *                          even when it did not, since a host may wait for a
+ *                          height after the data. Nothing is posted while the
+ *                          view has no usable width (a WebView not yet laid
+ *                          out, a hidden frame): that height is measured at a
+ *                          bogus width. The resize that brings the width posts
+ *                          it.
  *   FS.stats() -> {rendered, reported, height}
  *                          What to wait on instead of sleeping: rendered
  *                          counts the tool results handled (render, then the
@@ -192,6 +197,9 @@ var FS = (function () {
 
   // ---- size reporting and the sideways-scroll fades ----
   var HOST = window.parent, nextId = 1, pending = {}, lastH = 0;
+  // held: a tool result is being rendered, so nothing is posted until it is done.
+  // owed: a tool result was rendered and no height has been posted since.
+  var held = false, owed = false;
   // what FS.stats() reads: tool results handled, heights posted
   var counts = { rendered: 0, reported: 0 };
   function post(m) { try { HOST.postMessage(m, "*"); } catch (e) { /* host gone */ } }
@@ -204,15 +212,25 @@ var FS = (function () {
   function usableWidth() {
     return Math.min(window.innerWidth || 0, doc.documentElement.clientWidth || 0) >= MIN_WIDTH;
   }
+  // The overlay is fixed to the frame, so its text never changes the body's
+  // height, and its own box is as tall as the frame: reported, that would come
+  // back as the next frame height and never shrink. Its content is measured.
+  function neededHeight() {
+    var o = el("fs-overlay");
+    if (!o || !o.classList.contains("show")) return Math.ceil(doc.body.scrollHeight);
+    var s = getComputedStyle(o);
+    return Math.ceil(o.firstElementChild.getBoundingClientRect().height + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom));
+  }
   function reportSize() {
     // A view with no usable width (a WebView before its first layout, a frame
     // inside display:none) lays the body out at a bogus width, so its height
     // is wrong. Post nothing then: the resize that brings the width, and the
     // ResizeObserver on <body>, run this again.
-    if (!usableWidth() || !doc.body) return;
-    var hgt = Math.ceil(doc.body.scrollHeight);
+    if (held || !usableWidth() || !doc.body) return;
     // body, not <html>: the frame height floors <html>, so a shorter tab could never shrink it
-    if (Math.abs(hgt - lastH) < 2) return;
+    var hgt = neededHeight();
+    if (!owed && Math.abs(hgt - lastH) < 2) return;
+    owed = false;
     lastH = hgt;
     notify("ui/notifications/size-changed", { height: hgt, width: Math.ceil(doc.documentElement.scrollWidth) });
     counts.reported++;
@@ -238,6 +256,21 @@ var FS = (function () {
     });
   }
   function layout() { fitHero(); fades(); reportSize(); }
+  // Reports a height that moved on its own (a late font, a wrapped line):
+  // bridge() observes <body>, and overlay() the box around its text, which
+  // <body> does not grow with.
+  //
+  // fitHero first: when a hidden or zero-width frame is given its width, this
+  // observer runs before the redraw does, and the hero was last fitted with no
+  // width at all. Reporting straight away posted the unfitted height and then
+  // the fitted one, 7px apart (ipo and results heroes, Chromium 153 and 156 on
+  // Windows, 2026-10-14): two heights for one width, which is #76's shape.
+  // When the fit does flip the hero, the body resizes inside this callback and
+  // Chromium logs "ResizeObserver loop completed with undelivered
+  // notifications" once in the frame's console; the follow-up notification is
+  // delivered next frame and reports nothing new. Fitting in the window resize
+  // handler instead does not help: it runs after this observer (measured).
+  var sizer = window.ResizeObserver ? new ResizeObserver(function () { fitHero(); reportSize(); }) : null;
 
   // ---- masthead ----
   function node(tag, className, text) {
@@ -356,8 +389,14 @@ var FS = (function () {
     }).join("");
   }
   function overlay(title, msg) {
-    var o = el("fs-overlay");
-    if (title === false) { if (o) o.classList.remove("show"); return; }
+    var o = el("fs-overlay"), root = doc.documentElement;
+    if (title === false) {
+      if (!o) return;
+      o.classList.remove("show");
+      root.style.overflow = "";
+      reportSize();
+      return;
+    }
     if (!o) {
       o = node("div", "overlay");
       o.id = "fs-overlay";
@@ -367,10 +406,14 @@ var FS = (function () {
       inner.appendChild(node("p"));
       o.appendChild(inner);
       doc.body.appendChild(o);
+      if (sizer) sizer.observe(inner);
     }
     o.querySelector("h3").textContent = title || "Cannot render report";
     o.querySelector("p").textContent = msg || "no data received";
     o.classList.add("show");
+    // the frame takes the overlay's height, and the page under it may be taller: no scrollbar for that
+    root.style.overflow = "hidden";
+    reportSize();
   }
   function status(text) { var s = el("status"); if (s) s.textContent = text || ""; }
 
@@ -678,7 +721,10 @@ var FS = (function () {
       switch (msg.method) {
         case "ui/notifications/tool-result": {
           var data = msg.params && msg.params.structuredContent;
+          held = true;
           try { opts.render(data || null); } catch (e) { overlay("Cannot render report", String((e && e.message) || e)); }
+          held = false;
+          owed = true;
           layout();
           counts.rendered++;
           break;
@@ -709,17 +755,7 @@ var FS = (function () {
     // an OS theme flip (no host theme set) and a late-arriving font both change what a canvas should show
     try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rerender); } catch (e) { /* old engines */ }
     if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(rerender);
-    // fitHero first: when a hidden or zero-width frame is given its width, this
-    // observer runs before the redraw does, and the hero was last fitted with no
-    // width at all. Reporting straight away posted the unfitted height and then
-    // the fitted one, 7px apart (ipo and results heroes, Chromium 153 and 156 on
-    // Windows, 2026-10-14) — two heights for one width, which is #76's shape.
-    // When the fit does flip the hero, the body resizes inside this callback and
-    // Chromium logs "ResizeObserver loop completed with undelivered
-    // notifications" once in the frame's console; the follow-up notification is
-    // delivered next frame and reports nothing new. Fitting in the window resize
-    // handler instead does not help: it runs after this observer (measured).
-    if (window.ResizeObserver) new ResizeObserver(function () { fitHero(); reportSize(); }).observe(doc.body);
+    if (sizer) sizer.observe(doc.body);
     doc.addEventListener("visibilitychange", function () { reportSize(); });
     doc.addEventListener("click", onLinkClick);
     return { reportSize: reportSize, redraw: rerender };

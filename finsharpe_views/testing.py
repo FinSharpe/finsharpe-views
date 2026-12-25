@@ -5,9 +5,11 @@ pytest) and a Chromium (``python -m playwright install chromium``). Importing
 this module needs neither; the functions that drive a browser do.
 
 The host (:data:`HOST`) answers ``ui/initialize`` with a light theme, pushes one
-``ui/notifications/tool-result`` once the view says ``initialized``, records
-every ``ui/notifications/size-changed`` height and resizes the frame to it, as a
-real host does. The view runs in a ``sandbox="allow-scripts"`` iframe, the way
+``ui/notifications/tool-result`` once the view says ``initialized`` (more with
+:func:`push_result`), records every ``ui/notifications/size-changed`` height and
+resizes the frame to it. Real hosts ignore a height that comes before the data,
+so it also marks how many had come when each result was sent
+(:func:`heights_since_result`). The view runs in a ``sandbox="allow-scripts"`` iframe, the way
 client chats frame it.
 
 The contracts, each a function over ``(browser, html, payload)``:
@@ -17,6 +19,11 @@ The contracts, each a function over ``(browser, html, payload)``:
   exactly one, equal to the view's real height (FinSharpe/finsharpe-mcp#76);
 * :func:`check_reports_height`: a normal frame reports its height, and again
   after a tab switch;
+* :func:`check_one_height_per_result`: every tool result is followed by exactly
+  one height, even when it is the height the host already has;
+* :func:`check_error_height`: a view showing its error overlay reports the
+  height of that text, no less and no more, again when the frame narrows and
+  widens;
 * :func:`check_payload_strings_are_never_markup`: every string in the payload
   (and every label-like dict key) is replaced with markup, every tab opened and
   every chart hovered, and no injected element may exist afterwards
@@ -135,10 +142,11 @@ HOST = """<!doctype html><html><head><meta name="viewport" content="width=device
 <body><iframe id="f" sandbox="allow-scripts" style="%(style)s"></iframe>
 <script>
 var f=document.getElementById('f');var PAYLOAD=%(payload)s;
-window.__sizes=[];window.__sent=false;
+window.__sizes=[];window.__marks=[];window.__sent=false;
+function pushResult(p){window.__marks.push(window.__sizes.length);f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{structuredContent:p,content:[]}},'*');}
 window.addEventListener('message',function(ev){var m=ev.data;if(!m||m.jsonrpc!=='2.0')return;
   if(m.method==='ui/initialize'){f.contentWindow.postMessage({jsonrpc:'2.0',id:m.id,result:{protocolVersion:'2026-01-26',hostContext:{theme:'light'},hostInfo:{name:'test-host',version:'1'}}},'*');}
-  else if(m.method==='ui/notifications/initialized'){f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{structuredContent:PAYLOAD,content:[]}},'*');window.__sent=true;}
+  else if(m.method==='ui/notifications/initialized'){pushResult(PAYLOAD);window.__sent=true;}
   else if(m.method==='ui/notifications/size-changed'){window.__sizes.push(m.params.height);f.style.height=m.params.height+'px';}
 });
 f.srcdoc=%(html)s;
@@ -296,8 +304,52 @@ def click(vp: ViewPage, target: str | ElementHandle) -> None:
     guest.wait_for_function("n => window.__clicks > n", arg=n, polling=POLL_MS)
 
 
+def push_result(vp: ViewPage, payload: Any) -> None:
+    """Send the view another tool result; return once it has rendered it."""
+    n = cast(int, vp.guest.evaluate("FS.stats().rendered"))
+    vp.page.evaluate("p => pushResult(p)", payload)
+    rendered(vp.guest, n + 1)
+
+
+def heights_since_result(vp: ViewPage) -> list[int]:
+    """Settle, then every height the host got after it sent the latest tool result."""
+    sizes = settle(vp)
+    return sizes[cast(int, vp.page.evaluate("window.__marks[window.__marks.length-1]")):]
+
+
+def set_width(vp: ViewPage, width: int) -> None:
+    """Give the frame another width; return once the view has it."""
+    vp.page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
+    vp.guest.wait_for_function("w => window.innerWidth === w", arg=width, polling=POLL_MS)
+
+
 def body_height(guest: Frame) -> int:
     return cast(int, guest.evaluate("Math.ceil(document.body.scrollHeight)"))
+
+
+# Where the error overlay's text sits in the frame, from the heading and the
+# message themselves rather than the box the kit measures.
+_OVERLAY_TEXT = """() => {
+  const o = document.querySelector('.overlay.show'); if (!o) return null;
+  const s = getComputedStyle(o);
+  const top = o.querySelector('h3').getBoundingClientRect().top, bottom = o.querySelector('p').getBoundingClientRect().bottom;
+  return {top, bottom, frame: window.innerHeight,
+          need: Math.ceil(bottom - top + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom))};
+}"""
+
+
+def overlay_text(guest: Frame) -> dict[str, float] | None:
+    """The error overlay's text: its ``top`` and ``bottom`` in the frame, the
+    ``frame`` height, and the height the text and its padding ``need``. ``None``
+    while no overlay shows."""
+    return cast("dict[str, float] | None", guest.evaluate(_OVERLAY_TEXT))
+
+
+def view_height(guest: Frame) -> int:
+    """The height the view should report: its error overlay's text and padding
+    while that shows, its body otherwise."""
+    text = overlay_text(guest)
+    return int(text["need"]) if text else body_height(guest)
 
 
 # --------------------------------------------------------------------------- #
@@ -316,7 +368,7 @@ def check_no_height_without_width(browser: Browser, html: str, payload: Any, hid
         vp.page.evaluate("var f=document.getElementById('f');f.style.display='block';f.style.width='360px';")
         vp.page.wait_for_function("window.__sizes.length>0")
         sizes = settle(vp)
-        real = body_height(vp.guest)
+        real = view_height(vp.guest)
         assert sizes == [real], sizes
         assert real > min_height, (real, min_height)
         assert not vp.errors, vp.errors
@@ -327,12 +379,53 @@ def check_reports_height(browser: Browser, html: str, payload: Any, tab: str | N
     (a selector; skipped when ``None`` or when the view has no such element)."""
     with view_page(browser, html, payload) as vp:
         sizes = settle(vp)
-        real = body_height(vp.guest)
+        real = view_height(vp.guest)
         assert sizes and abs(sizes[-1] - real) < 2, (sizes, real)
         if tab and vp.guest.query_selector(tab):
             click(vp, tab)
             after = settle(vp)
-            assert abs(after[-1] - body_height(vp.guest)) < 2
+            assert abs(after[-1] - view_height(vp.guest)) < 2
+        assert not vp.errors, vp.errors
+
+
+def check_one_height_per_result(browser: Browser, html: str, payload: Any) -> None:
+    """Every tool result is followed by exactly one height, the view's real one,
+    including a second, identical result that leaves the height as it was. A
+    host that waits for a height after the data would otherwise wait for ever."""
+    with view_page(browser, html, payload) as vp:
+        for _ in range(2):
+            sizes = heights_since_result(vp)
+            assert sizes == [view_height(vp.guest)], (sizes, view_height(vp.guest))
+            push_result(vp, payload)
+        assert heights_since_result(vp) == [view_height(vp.guest)]
+        assert not vp.errors, vp.errors
+
+
+def check_error_height(browser: Browser, html: str, payload: Any, widths: tuple[int, ...] = (540, 360)) -> None:
+    """``payload`` makes the view show its error overlay: at each width the frame
+    is as tall as the overlay's text and padding, so nothing is cut off and
+    nothing is left empty, and back at the first width it is as tall as it was
+    there (the overlay fills the frame, so a view that measured the overlay's
+    own box could only ever grow)."""
+
+    def fits(width: int) -> int:
+        text = overlay_text(vp.guest)
+        assert text is not None, "the view shows no error overlay for this payload"
+        assert text["top"] >= 0 and text["bottom"] <= text["frame"], ("the error is cut off", width, text)
+        assert text["frame"] == text["need"], ("the frame is not the height the error needs", width, text)
+        return int(text["frame"])
+
+    with view_page(browser, html, payload, f"width:{widths[0]}px;height:150px", width=max(widths) + 40) as vp:
+        sizes = heights_since_result(vp)
+        assert len(sizes) == 1, ("not one height after the error", sizes)
+        first = fits(widths[0])
+        for width in widths[1:]:
+            set_width(vp, width)
+            settle(vp)
+            fits(width)
+        set_width(vp, widths[0])
+        settle(vp)
+        assert fits(widths[0]) == first
         assert not vp.errors, vp.errors
 
 
@@ -448,22 +541,29 @@ __all__ = [
     "ViewPage",
     "body_height",
     "browser_tests_required",
+    "check_error_height",
     "check_links_open_through_host",
     "check_masthead_chip_beside_figure",
     "check_no_height_without_width",
+    "check_one_height_per_result",
     "check_payload_strings_are_never_markup",
     "check_reports_height",
     "chromium",
     "click",
+    "heights_since_result",
     "idle",
     "import_playwright",
     "js_literal",
     "launch_chromium",
     "open_view",
+    "overlay_text",
     "poison",
     "poison_keys",
+    "push_result",
     "rendered",
+    "set_width",
     "settle",
     "strip_font_links",
+    "view_height",
     "view_page",
 ]

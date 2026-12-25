@@ -81,9 +81,8 @@ def test_the_view_template_renders_a_sample_payload(browser: Browser) -> None:
         sizes = t.settle(vp)
         assert sizes[-1] == t.body_height(g)
         assert g.evaluate("FS.stats()") == {"rendered": 1, "reported": len(sizes), "height": sizes[-1]}
-        vp.page.evaluate("f.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',"
-                         "params:{structuredContent:PAYLOAD,content:[]}},'*')")
-        t.rendered(g, 2)                                    # a second tool result counts again
+        t.push_result(vp, template_payload())
+        assert g.evaluate("FS.stats().rendered") == 2       # a second tool result counts again
         assert not vp.errors, vp.errors
 
 
@@ -124,6 +123,91 @@ def test_payload_strings_are_never_markup(browser: Browser, view: str) -> None:
 def test_the_masthead_chip_stays_beside_its_figure(browser: Browser, view: str, width: int) -> None:
     html, payload = VIEWS[view]
     t.check_masthead_chip_beside_figure(browser, html, payload(), width)
+
+
+@pytest.mark.parametrize("view", list(VIEWS))
+def test_every_result_is_followed_by_one_height(browser: Browser, view: str) -> None:
+    html, payload = VIEWS[view]
+    t.check_one_height_per_result(browser, html, payload())
+
+
+# --------------------------------------------------------------------------- #
+# the error overlay's height                                                  #
+# --------------------------------------------------------------------------- #
+SHORT = "This fund was not found."
+LONG = ("This issue is not in today's IPO feed. The feed lists only the issues that are open for bidding or opening "
+        "next, and drops an issue once its bidding closes, so a past issue cannot be shown here. ") * 3
+
+
+def error(message: str) -> dict[str, Any]:
+    return {"kind": "error", "error": message}
+
+
+def empty_height(browser: Browser, html: str, width: int) -> int:
+    """How tall the page under the overlay is: the view before any data."""
+    with t.view_page(browser, html, error(SHORT), f"width:{width}px;height:150px", width=width) as vp:
+        return t.body_height(vp.guest)
+
+
+@pytest.mark.parametrize("view", list(VIEWS))
+@pytest.mark.parametrize("message", [SHORT, LONG], ids=["short", "long"])
+def test_an_error_gets_the_height_its_text_needs(browser: Browser, view: str, message: str) -> None:
+    html, _ = VIEWS[view]
+    empty = empty_height(browser, html, 540)
+    with t.view_page(browser, html, error(message), "width:540px;height:150px", width=600) as vp:
+        sizes = t.heights_since_result(vp)
+        text = t.overlay_text(vp.guest)
+        assert text and sizes == [text["need"]], (sizes, text)
+        assert (sizes[0] > empty) == (message is LONG), (sizes, empty)      # one error taller than the empty page
+    t.check_error_height(browser, html, error(message))
+    t.check_one_height_per_result(browser, html, error(message))
+
+
+def test_an_error_that_wraps_to_more_lines_gets_more_height(browser: Browser) -> None:
+    with t.view_page(browser, TEMPLATE, error(LONG), "width:540px;height:150px", width=600) as vp:
+        wide = t.heights_since_result(vp)
+        t.set_width(vp, 360)
+        both = t.heights_since_result(vp)
+        assert len(both) == 2 and both[0] == wide[0] < both[1], both         # one height for each width
+        text = t.overlay_text(vp.guest)
+        assert text and text["top"] >= 0 and text["bottom"] <= text["frame"] == both[1], (both, text)
+
+
+@pytest.mark.parametrize("hidden", t.HIDDEN_STYLES)
+def test_an_error_in_a_frame_without_a_width_posts_once_it_has_one(browser: Browser, hidden: str) -> None:
+    t.check_no_height_without_width(browser, TEMPLATE, error(LONG), hidden)
+
+
+def test_the_height_follows_the_view_between_an_error_and_data(browser: Browser) -> None:
+    with t.view_page(browser, TEMPLATE, error(LONG)) as vp:
+        g = vp.guest
+        failed = t.heights_since_result(vp)
+        t.push_result(vp, template_payload())
+        assert t.overlay_text(g) is None
+        assert t.heights_since_result(vp) == [t.body_height(g)]
+        t.push_result(vp, error(LONG))
+        assert t.heights_since_result(vp) == failed
+        # the report under the overlay is taller than the frame now: no scrollbar for it
+        assert t.body_height(g) > failed[0]
+        assert g.evaluate("getComputedStyle(document.documentElement).overflowY") == "hidden"
+        # hidden by the view itself, with no tool result to report after
+        g.evaluate("FS.overlay(false)")
+        assert t.settle(vp)[-1] == t.body_height(g) > failed[0]
+        assert g.evaluate("getComputedStyle(document.documentElement).overflowY") == "auto"
+        assert not vp.errors, vp.errors
+
+
+def test_an_error_shown_or_reflowed_after_the_result_is_measured_again(browser: Browser) -> None:
+    with t.view_page(browser, TEMPLATE, template_payload()) as vp:
+        g = vp.guest
+        t.settle(vp)
+        g.evaluate("m => FS.overlay('Cannot render report', m)", SHORT)
+        short = t.settle(vp)[-1]
+        assert short == t.view_height(g) < t.body_height(g)
+        # the text grows at the same width, as when the web font replaces the fallback
+        g.evaluate("document.querySelector('.overlay p').style.fontSize = '40px'")
+        assert t.settle(vp)[-1] == t.view_height(g) > short
+        assert not vp.errors, vp.errors
 
 
 def test_links_open_through_the_host(browser: Browser) -> None:

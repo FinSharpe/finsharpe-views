@@ -17,8 +17,13 @@ TEMPLATE = FIXTURES / "view_template.html"
 def test_output_matches_tradekits_loader_on_a_tradekit_view() -> None:
     # view_template.tradekit.html is what tradekit/tools/_fs_view.load_view
     # returned for view_template.html at FinSharpe/finsharpe-mcp@82cc856,
-    # written as UTF-8 bytes
-    expected = (FIXTURES / "view_template.tradekit.html").read_bytes()
+    # written as UTF-8 bytes. The kit script has changed since (0.1.1), so the
+    # one tradekit inlined gives way to today's; everything around it must match.
+    tradekit = (FIXTURES / "view_template.tradekit.html").read_bytes()
+    before, opening, rest = tradekit.partition(b"<script>\n")
+    views_own = b'\n(function(){\n  "use strict";\n  var esc=FS.esc'
+    assert opening and rest.count(views_own) == 1
+    expected = before + opening + fv.FS_KIT_JS.encode("utf-8") + rest[rest.index(views_own):]
     assert fv.load_view(TEMPLATE).encode("utf-8") == expected
     assert fv.fill_view(TEMPLATE.read_bytes().decode("utf-8"), "t").encode("utf-8") == expected
 
