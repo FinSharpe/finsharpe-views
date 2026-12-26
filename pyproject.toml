@@ -17,6 +17,7 @@ dependencies = []
 testing = [
     "playwright>=1.40",
     "pytest>=8.0",
+    "pytest-xdist>=3.6",
 ]
 dev = [
     "finsharpe-views[testing]",
@@ -38,6 +39,9 @@ packages = ["finsharpe_views"]
 include = ["finsharpe_views", "tests", "README.md"]
 
 [tool.pytest.ini_options]
+# Tests share nothing, so they run side by side; `-n 0` for one process, `-n N`
+# for N. tests/conftest.py says how many `auto` is.
+addopts = "-n auto --dist worksteal"
 testpaths = ["tests"]
 
 [tool.ruff]
