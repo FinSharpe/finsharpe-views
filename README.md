@@ -49,7 +49,8 @@ APP = AppConfig(csp=ResourceCSP(resource_domains=list(FONT_RESOURCE_DOMAINS)))
 Anything else raises `RuntimeError` naming the view, so a broken view fails at
 import. `fill_view(html, name)` does the same for HTML you already hold. For a
 view without the intl placeholder the output is byte for byte what tradekit's
-`_fs_view.load_view` produced (a test pins it on tradekit's `view_template.html`).
+`_fs_view.load_view` produced, but for the kit script, which 0.1.1 changed (a
+test pins it on tradekit's `view_template.html`).
 
 The kit's API is documented at the top of `fs_view_kit.js`, its class
 vocabulary at the top of `fs_view_kit.css`. `tests/fixtures/view_template.html`
@@ -104,10 +105,16 @@ def test_payload_strings_are_never_markup(browser):
 The checks: `check_no_height_without_width` (no size report before the frame
 has a usable width, then exactly one, FinSharpe/finsharpe-mcp#76),
 `check_reports_height` (and again after a tab switch),
+`check_one_height_per_result` (one size report after every tool result, even an
+unchanged one), `check_error_height` (give it a payload the view answers with its
+error overlay: the frame fits the text at every width, neither cut off nor left
+empty),
 `check_payload_strings_are_never_markup` (FinSharpe/finsharpe-mcp#72),
 `check_links_open_through_host` (`ui/open-link` only) and
 `check_masthead_chip_beside_figure` (360px and wider). The lower-level pieces
-(`open_view`, `view_page`, `settle`, `click`, `rendered`, `idle`, `poison`)
+(`open_view`, `view_page`, `settle`, `click`, `rendered`, `idle`, `poison`,
+`push_result`, `heights_since_result`, `set_width`, `overlay_text`,
+`view_height`)
 are exported for a view's own tests; none of them sleeps.
 
 Without Playwright or a launchable Chromium the browser tests skip. Set
@@ -122,10 +129,12 @@ locally for the layout checks to measure the font the views ship with.
 |---|---|
 | `fs_tokens.css` | `181f7182b595cf65f49b8788c241a24fe512e55ddda6a1bd9ae7a670fba0eecd` |
 | `fs_view_kit.css` | `2d4d22489d0119adcd34e5ec0a1e6db46d79166ee380bde59ed8d35a1a8abc63` |
-| `fs_view_kit.js` | `9a6c31720f4b6f0bb4be7b762f95be1823d17feffdb3e061ac60b3257870e547` |
+| `fs_view_kit.js` | `2b5ae81c7a9bb06bc92d4a0fb915bc94a59c5b138c1b45ba0e02f2cf8a8ae7d4` |
 
-They are the files at FinSharpe/finsharpe-mcp@82cc856 (`tradekit/tools/`, and
-the identical copies in `opstra/views/`), hashed as committed. A Windows
+The two sheets are the files at FinSharpe/finsharpe-mcp@82cc856
+(`tradekit/tools/`, and the identical copies in `opstra/views/`). The script was
+too until 0.1.1, which made a view report the height its error overlay needs and
+one height after every tool result. Hashed as committed. A Windows
 checkout with `core.autocrlf=true` shows CRLF bytes and other hashes; this repo
 pins LF in `.gitattributes`. `ASSET_SHA256` exports the table, and
 `tests/test_assets.py` fails on any byte of difference. A change to a moved

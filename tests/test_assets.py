@@ -1,5 +1,6 @@
-"""The four assets: the three moved from tradekit are byte for byte what it
-served, and every asset that ships names no brand or vendor."""
+"""The four assets: the three moved from tradekit are the bytes the package says
+they are, the sheets still byte for byte what tradekit served, and every asset
+that ships names no brand or vendor."""
 
 from __future__ import annotations
 
@@ -20,15 +21,21 @@ ASSETS = resources.files("finsharpe_views").joinpath("assets")
 TRADEKIT_SHA256 = {
     "fs_tokens.css": "181f7182b595cf65f49b8788c241a24fe512e55ddda6a1bd9ae7a670fba0eecd",
     "fs_view_kit.css": "2d4d22489d0119adcd34e5ec0a1e6db46d79166ee380bde59ed8d35a1a8abc63",
-    "fs_view_kit.js": "9a6c31720f4b6f0bb4be7b762f95be1823d17feffdb3e061ac60b3257870e547",
 }
+# The kit script was one of them until 0.1.1 (the error overlay's height). A new
+# hash here is a new release: it changes every consumer's served HTML.
+KIT_JS_SHA256 = "2b5ae81c7a9bb06bc92d4a0fb915bc94a59c5b138c1b45ba0e02f2cf8a8ae7d4"
+PINNED_SHA256 = {**TRADEKIT_SHA256, "fs_view_kit.js": KIT_JS_SHA256}
 
 
-@pytest.mark.parametrize("name", sorted(TRADEKIT_SHA256))
-def test_each_moved_asset_is_byte_identical_to_tradekits(name: str) -> None:
+def test_every_pinned_asset_is_listed() -> None:
+    assert fv.ASSET_SHA256 == PINNED_SHA256
+
+
+@pytest.mark.parametrize("name", sorted(PINNED_SHA256))
+def test_each_asset_is_the_bytes_it_is_pinned_to(name: str) -> None:
     data = ASSETS.joinpath(name).read_bytes()
-    assert hashlib.sha256(data).hexdigest() == TRADEKIT_SHA256[name]
-    assert fv.ASSET_SHA256[name] == TRADEKIT_SHA256[name]
+    assert hashlib.sha256(data).hexdigest() == PINNED_SHA256[name]
     assert b"\r" not in data
 
 

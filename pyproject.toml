@@ -1,6 +1,6 @@
 [project]
 name = "finsharpe-views"
-version = "0.1.0"
+version = "0.1.1"
 description = "The MCP Apps view kit shared by FinSharpe MCP servers: design tokens, kit stylesheet and script, the placeholder loader, and a browser test harness"
 readme = "README.md"
 # The lowest floor any consumer declares (tradekit-mcp is >=3.10), as in

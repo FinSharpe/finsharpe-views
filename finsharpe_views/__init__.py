@@ -25,9 +25,9 @@ header names repositories and a product, and the same views render inside
 client chats, white-label). The scripts keep their comments, which are the API
 docs and name no brand or vendor.
 
-The assets are byte-identical to the copies tradekit and opstra served before
-this package existed, so moving a server onto it changes none of its served
-HTML. ``ASSET_SHA256`` pins them and a test checks it.
+The two sheets are byte-identical to the copies tradekit and opstra served
+before this package existed; the kit script was too until 0.1.1, which reports
+the error overlay's height. ``ASSET_SHA256`` pins all three and a test checks it.
 
 The one external load of a view is Inter from Google Fonts: a view's ``ui://``
 resource must declare :data:`FONT_RESOURCE_DOMAINS` in
@@ -43,7 +43,7 @@ from importlib import resources
 from os import PathLike
 from pathlib import Path
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 
 def _asset(name: str) -> str:
@@ -56,11 +56,11 @@ FS_KIT_CSS_PLACEHOLDER = "/*__FS_KIT_CSS__*/"
 FS_KIT_JS_PLACEHOLDER = "/*__FS_KIT_JS__*/"
 FS_KIT_INTL_JS_PLACEHOLDER = "/*__FS_KIT_INTL_JS__*/"
 
-# asset file -> its sha256, as tradekit-mcp served it (LF line endings)
+# asset file -> its sha256 as committed (LF line endings)
 ASSET_SHA256: dict[str, str] = {
     "fs_tokens.css": "181f7182b595cf65f49b8788c241a24fe512e55ddda6a1bd9ae7a670fba0eecd",
     "fs_view_kit.css": "2d4d22489d0119adcd34e5ec0a1e6db46d79166ee380bde59ed8d35a1a8abc63",
-    "fs_view_kit.js": "9a6c31720f4b6f0bb4be7b762f95be1823d17feffdb3e061ac60b3257870e547",
+    "fs_view_kit.js": "2b5ae81c7a9bb06bc92d4a0fb915bc94a59c5b138c1b45ba0e02f2cf8a8ae7d4",
 }
 
 FS_TOKENS_CSS = _asset("fs_tokens.css")
@@ -106,7 +106,8 @@ def fill_view(html: str, name: str = "view") -> str:
     Raises ``RuntimeError`` if a required placeholder is missing or repeated,
     if the intl placeholder is repeated, or if it comes before the kit script
     it extends. For a view without the intl placeholder the output is byte for
-    byte what tradekit's ``load_view`` produced.
+    byte what tradekit's ``load_view`` produced, but for the kit script, which
+    0.1.1 changed.
     """
     for placeholder, _inline in _REQUIRED:
         count = html.count(placeholder)
